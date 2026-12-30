@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How HapticLang encodes a turn in four vibrations | Md Sahil</title>
+<meta name="description" content="An interactive walkthrough of HapticLang’s four-cue trainer, from Dart timing plans to a simple recognition experiment.">
+<style>
+*{box-sizing:border-box}body{background:#faf9f5;color:#142c33;margin:0;font:19px/1.65 Georgia,serif}main{max-width:754px;margin:auto;padding:32px 24px 60px}header,small,figure,footer,.byline,h2,h1{font-family:system-ui,sans-serif}header,.line{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}header{font-size:14px;border-bottom:1px solid #afbeba;padding-bottom:16px}header b{letter-spacing:.13em}a{color:#00675e;text-underline-offset:4px}h1{font-size:clamp(36px,6vw,58px);letter-spacing:-.05em;line-height:1.07;margin:38px 0 16px}h2{font-size:26px;line-height:1.2;letter-spacing:-.03em;margin:35px 0 10px}.byline,footer{color:#455f63;font-size:14px}figure{margin:26px 0;background:#123438;color:#f6fffd;padding:clamp(16px,4vw,28px);border-radius:14px;font-size:15px}select{font:inherit;padding:6px;border:1px solid #8ab6ae;background:#163f42;color:white;border-radius:6px;max-width:100%}.wave{display:flex;align-items:center;height:38px;margin:8px 0 18px;background:linear-gradient(transparent 48%,#527574 48% 52%,transparent 52%)}.wave span{height:100%;background:#60e1bf;border-radius:4px}.wave span:nth-child(even){background:none}.wave span:nth-child(5),.wave span:nth-child(7){background:#ffce78}figcaption{color:#d1e5e2;font-size:14px}code{font-size:.87em}footer{margin-top:38px;border-top:1px solid #afbeba;padding-top:18px}small{color:#c4dad6}output{font-variant-numeric:tabular-nums}p{margin:14px 0} @media print{figure{print-color-adjust:exact;break-inside:avoid}h2{break-after:avoid}}
+</style></head><body><main><header><b>HAPTICLANG / ENGINEERING NOTES</b><a href="https://github.com/mdsahilcse/HapticLang">Project on GitHub ↗</a></header>
+<article><h1>How HapticLang encodes a turn in four vibrations</h1>
+<div class="byline">Md Sahil &nbsp; · &nbsp; 30 December 2026 &nbsp; · &nbsp; Mobile development</div>
+<p>Imagine a phone in your pocket giving you two instructions, “turn left now” and “turn right now.” Both take 1.28 seconds. Both use four vibrations. Even the total time the motor is on is identical. How do you tell them apart?</p>
+<p>In HapticLang’s four-cue trainer, the answer is the order of the first two pulses. A short pulse followed by a long one means left. Reverse them and you get right. The last two taps tell you when to turn.</p>
+<figure><div class="line"><label>Phone <select id="carry"><option>In hand</option><option>In pocket</option></select></label><label>Turn <select id="when"><option>Now</option><option>Soon</option></select></label><output aria-live="polite" id="total"></output></div>
+<p>← Left</p><div id="left" class="wave" role="img"></div><p>→ Right</p><div id="right" class="wave" role="img"></div>
+<figcaption>Green pulses give direction. Gold taps give urgency. Width represents time. Both rows share a fixed 1,600 ms scale.</figcaption>
+<small id="timing"></small></figure>
+<h2>The pause is part of the instruction</h2>
+<p>Read the top row with the phone set to “In hand” and the turn set to “Now.” The motor runs for 120 ms, pauses for 120 ms, then runs for 300 ms. That puts the end of the direction cue at 540 ms.</p>
+<p>Next comes 380 ms of silence. That longer gap separates direction from urgency. At 920 ms the first urgency tap begins. The second starts at 1,160 ms and ends at 1,280 ms. Switch to “Soon” and the last tap and its preceding gap disappear, saving 240 ms.</p>
+<p>There’s a useful debugging lesson here. A test that checks only the total duration would pass even if a code change accidentally swapped left and right. The test needs to check the ordered sequence of pulses <em>and</em> gaps.</p>
+<h2>One instruction, two timing profiles</h2>
+<p>The Dart encoder builds a list of segments. Each segment records whether the motor is on, its duration and the group it belongs to. The direction mapping chooses the order. A separate timing profile supplies the durations.</p>
+<p>Try “In pocket.” At standard pace, the app multiplies pulse lengths by 1.15 and gaps by 1.30. The short pulse becomes 138 ms, the long pulse becomes 345 ms, and the group pause grows to 494 ms. The complete “now” cue takes 1,565 ms. The order stays the same.</p>
+<p>Separating timing from meaning makes it possible to adjust the rhythm for a different carrying position without maintaining another dictionary of turns. It also creates a trade-off. That pocket cue takes 285 ms longer to finish. Does the extra time help someone recognize the instruction?</p>
+<h2>How to test recognition</h2>
+<p>The <a href="https://github.com/mdsahilcse/HapticLang/blob/8855e8221a4e2da3a2943da678aac27e91f38bff/app/test/unit/timing_plan_test.dart">timing tests</a> check the generated sequence. To test what a person feels, use a real phone in a seated exercise. Give each participant practice with all four combinations, then present the cues in random order with the screen hidden. Keep the phone in the same position while comparing timing profiles, and alternate which profile participants try first.</p>
+<p>Record direction and urgency separately. A participant who answers “left soon” for “left now” got the pulse order right but missed a tap. That points to a different design question than confusing left and right. Comparing these errors alongside response time would help decide whether the longer gaps are worth keeping.</p>
+<p>This is a proposed experiment. The timing values describe the software’s output. Recognition accuracy and safe use during navigation still need testing.</p>
+</article>
+<footer><b>Explore the implementation</b><p><a href="https://github.com/mdsahilcse/HapticLang/blob/8855e8221a4e2da3a2943da678aac27e91f38bff/app/lib/src/domain/timing_plan.dart">Dart encoder</a> &nbsp; · &nbsp; <a href="https://github.com/mdsahilcse/HapticLang/blob/8855e8221a4e2da3a2943da678aac27e91f38bff/app/lib/src/domain/pace_profile.dart">Carry profiles</a> &nbsp; · &nbsp; <a href="https://github.com/mdsahilcse/HapticLang/blob/8855e8221a4e2da3a2943da678aac27e91f38bff/design/demo/HapticLang-demo.mp4">Project demo</a></p>
+<p>This article covers the original two-field trainer. The app also has a separate four-field mode. Article and interactive diagram prepared with OpenAI Codex assistance.</p></footer></main>
+<script>
+const el=id=>document.getElementById(id);
+function draw(){
+ const pocket=el('carry').selectedIndex===1,now=el('when').selectedIndex===0;
+ const s=pocket?138:120,l=pocket?345:300,g=pocket?156:120,p=pocket?494:380;
+ const tail=now?[s,g,s]:[s];
+ for(const [id,a,b] of [['left',s,l],['right',l,s]]){
+ const times=[a,g,b,p,...tail],row=el(id);
+ row.replaceChildren(...times.map(ms=>{let bar=document.createElement('span');bar.style.width=ms/16+'%';return bar}));
+ row.setAttribute('aria-label',id+' in milliseconds: '+times.map((ms,i)=>(i%2?'pause ':'pulse ')+ms).join(', '));
+ el('total').textContent=times.reduce((a,b)=>a+b,0).toLocaleString('en-US')+' ms';
+ }
+ el('timing').textContent='Short '+s+' ms · Long '+l+' ms · Inner gap '+g+' ms · Group gap '+p+' ms';
+}
+el('carry').onchange=el('when').onchange=draw;draw();
+</script></body></html>
